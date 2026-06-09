@@ -1,0 +1,378 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// AUTH MODELS
+// ==========================================
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  role          String    @default("USER")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  reviews       Review[]
+  bookmarks     Bookmark[]
+  newsletterSub NewsletterSubscriber?
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ==========================================
+// CATEGORY MODELS
+// ==========================================
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  image       String?
+  icon        String?
+  color       String?   @default("#0ea5e9")
+  metaTitle   String?
+  metaDesc    String?
+  featured    Boolean   @default(false)
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  parent      Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  parentId    String?
+  children    Category[] @relation("CategoryHierarchy")
+  products    Product[]
+  articles    ComparisonArticle[]
+  blogPosts   BlogPost[]
+
+  @@map("categories")
+}
+
+// ==========================================
+// PRODUCT MODELS
+// (images, prosJson, consJson stored as JSON strings)
+// ==========================================
+
+model Product {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  brand           String?
+  model           String?
+  description     String?
+  shortDesc       String?
+  images          String   @default("[]")
+  price           Float?
+  originalPrice   Float?
+  currency        String   @default("USD")
+  rating          Float    @default(0)
+  reviewCount     Int      @default(0)
+  availability    String   @default("in_stock")
+  asin            String?  @unique
+  sku             String?
+  featured        Boolean  @default(false)
+  trending        Boolean  @default(false)
+  editorChoice    Boolean  @default(false)
+  valuePick       Boolean  @default(false)
+  metaTitle       String?
+  metaDesc        String?
+  specs           String?
+  prosJson        String   @default("[]")
+  consJson        String   @default("[]")
+  performanceScore Float?
+  valueScore       Float?
+  buildScore       Float?
+  featureScore     Float?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  publishedAt     DateTime?
+
+  categoryId      String
+  category        Category @relation(fields: [categoryId], references: [id])
+
+  reviews              Review[]
+  affiliateLinks       AffiliateLink[]
+  bookmarks            Bookmark[]
+  comparisonProducts   ComparisonProduct[]
+
+  @@map("products")
+}
+
+// ==========================================
+// REVIEW MODELS
+// ==========================================
+
+model Review {
+  id        String   @id @default(cuid())
+  title     String?
+  body      String
+  rating    Int
+  verified  Boolean  @default(false)
+  helpful   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  userId    String?
+  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("reviews")
+}
+
+// ==========================================
+// COMPARISON ARTICLE MODELS
+// ==========================================
+
+model ComparisonArticle {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  description String?
+  content     String?
+  image       String?
+  metaTitle   String?
+  metaDesc    String?
+  featured    Boolean  @default(false)
+  published   Boolean  @default(false)
+  viewCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  publishedAt DateTime?
+
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id])
+
+  products    ComparisonProduct[]
+  faqs        ComparisonFaq[]
+  tags        Tag[]               @relation("ArticleTags")
+
+  @@map("comparison_articles")
+}
+
+model ComparisonProduct {
+  id         String  @id @default(cuid())
+  sortOrder  Int     @default(0)
+  rank       Int?
+  notes      String?
+
+  articleId  String
+  article    ComparisonArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  productId  String
+  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, productId])
+  @@map("comparison_products")
+}
+
+model ComparisonFaq {
+  id        String @id @default(cuid())
+  question  String
+  answer    String
+  sortOrder Int    @default(0)
+
+  articleId String
+  article   ComparisonArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@map("comparison_faqs")
+}
+
+// ==========================================
+// AFFILIATE MODELS
+// ==========================================
+
+model AffiliateLink {
+  id          String   @id @default(cuid())
+  url         String
+  network     String   @default("AMAZON")
+  label       String?
+  commission  Float?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  clicks      AffiliateClick[]
+
+  @@map("affiliate_links")
+}
+
+model AffiliateClick {
+  id          String   @id @default(cuid())
+  ip          String?
+  userAgent   String?
+  referer     String?
+  country     String?
+  revenue     Float?
+  converted   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  linkId      String
+  link        AffiliateLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@map("affiliate_clicks")
+}
+
+// ==========================================
+// BLOG MODELS
+// ==========================================
+
+model BlogPost {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  excerpt     String?
+  content     String
+  image       String?
+  metaTitle   String?
+  metaDesc    String?
+  published   Boolean  @default(false)
+  featured    Boolean  @default(false)
+  viewCount   Int      @default(0)
+  readingTime Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  publishedAt DateTime?
+
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id])
+
+  tags        Tag[]    @relation("BlogTags")
+
+  @@map("blog_posts")
+}
+
+model Tag {
+  id        String @id @default(cuid())
+  name      String @unique
+  slug      String @unique
+  color     String @default("#6366f1")
+
+  articles  ComparisonArticle[] @relation("ArticleTags")
+  blogPosts BlogPost[]          @relation("BlogTags")
+
+  @@map("tags")
+}
+
+// ==========================================
+// NEWSLETTER
+// ==========================================
+
+model NewsletterSubscriber {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  firstName   String?
+  confirmed   Boolean  @default(false)
+  token       String?  @unique
+  preferences String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId      String?  @unique
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("newsletter_subscribers")
+}
+
+// ==========================================
+// BOOKMARK
+// ==========================================
+
+model Bookmark {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("bookmarks")
+}
+
+// ==========================================
+// ANALYTICS / TRACKING
+// ==========================================
+
+model PageView {
+  id        String   @id @default(cuid())
+  path      String
+  referer   String?
+  userAgent String?
+  ip        String?
+  country   String?
+  createdAt DateTime @default(now())
+
+  @@map("page_views")
+}
+
+// ==========================================
+// SITE CONFIG
+// ==========================================
+
+model SiteConfig {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("site_config")
+}
